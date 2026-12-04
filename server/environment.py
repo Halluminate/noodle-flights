@@ -364,8 +364,6 @@ class NoodleFlightsEnvironment(MCPEnvironment):
         assert self.task is not None
         if not self.last_search_request:
             return ["no search was run"]
-        if _normalized_class(self.last_search_request.get("travel_class")) != _normalized_class(self.task.travel_class):
-            return ["search used a different travel class"]
 
         legs: list[tuple[Leg, str, str, str | None]] = [
             ("departing", self.task.origin, self.task.destination, self.task.departure_date)
@@ -379,6 +377,8 @@ class NoodleFlightsEnvironment(MCPEnvironment):
             selected = self.selected_departing if leg == "departing" else self.selected_returning
             if not selected:
                 failures.append(f"no {leg} flight selected")
+            elif _normalized_class(selected.get("travel_class")) != _normalized_class(self.task.travel_class):
+                failures.append(f"{leg} flight comes from a search in a different travel class")
             elif not self._flies(selected, origin, destination, date):
                 failures.append(f"{leg} flight is not on the task's route and date")
             elif cheapest[leg] is None or selected["price_usd"] != cheapest[leg]:
@@ -427,7 +427,10 @@ class NoodleFlightsEnvironment(MCPEnvironment):
     def _select_option(self, leg: Leg, option_id: int) -> dict[str, Any]:
         for option in self.last_search_results[leg]:
             if option["option_id"] == option_id:
-                return option
+                # Keep the travel class of the search the option came from, so grading
+                # checks the selected flight's own class rather than the latest search.
+                travel_class = (self.last_search_request or {}).get("travel_class")
+                return {**option, "travel_class": travel_class}
         raise ValueError(f"Unknown {leg} option_id: {option_id}")
 
     def _normalize_options(self, flights: list[dict[str, Any]]) -> list[dict[str, Any]]:

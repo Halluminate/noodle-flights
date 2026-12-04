@@ -224,10 +224,23 @@ def test_search_for_the_wrong_route_fails_and_ends_the_episode(env):
 def test_search_in_another_travel_class_fails(env):
     env.reset(seed=0)
     search_one_way(env, travel_class="business")
-    call(env, "select_departing_flight", option_id=1)
+    selected = payload(call(env, "select_departing_flight", option_id=1))["selected_departing"]
+    assert selected["travel_class"] == "business"
 
     assert call(env, "complete_booking").reward == 0.0
-    assert env.state.evaluation["failures"] == ["search used a different travel class"]
+    assert env.state.evaluation["failures"] == ["departing flight comes from a search in a different travel class"]
+
+
+def test_new_search_clears_the_selection(env):
+    # Selecting from a business search and then running an economy search does not
+    # carry the business selection into grading.
+    env.reset(seed=0)
+    search_one_way(env, travel_class="business")
+    call(env, "select_departing_flight", option_id=1)
+    search_one_way(env)
+
+    assert call(env, "complete_booking").reward == 0.0
+    assert env.state.evaluation["failures"] == ["no departing flight selected"]
 
 
 def test_completing_without_a_selection_ends_the_episode(env):
